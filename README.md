@@ -21,7 +21,8 @@ plain page that plays the game side of the bridge with no engine, so the templat
 ## Play an Unreal export
 
 1. Package the project for the Wasm platform (`RunUAT.sh BuildCookRun -project=<uproject> -platform=Wasm …`, see the
-   engine's `Engine/Platforms/Wasm/Docs/GettingStarted.md`). Add the UnrealToolkit plugin to connect the bridge.
+   engine's `Engine/Platforms/Wasm/Docs/GettingStarted.md`). Add the UnrealToolkit plugin
+   (https://github.com/codewrxai/UnrealToolkit, copy its `Plugins/UnrealToolkit` into the project's `Plugins/`) to connect the bridge.
 2. Serve the stage folder with the engine's server, which sends every header the game needs:
 
    ```bash
