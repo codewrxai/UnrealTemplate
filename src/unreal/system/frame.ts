@@ -6,8 +6,10 @@
  * What the game frame may use. `cross-origin-isolated` lets a cross-origin isolated export (wasm threads need
  * `SharedArrayBuffer`) stay isolated inside this page; the page itself must be isolated too (COOP / COEP in
  * `vite.config.ts`) and the export's server must send `Cross-Origin-Resource-Policy: cross-origin` (Deploy.md §1).
+ * `loopback-network; local-network-access` pass on the right to reach `localhost` (a local export server, the editor's
+ * bridge) when this page itself runs inside a frame that grants it, as the App Builder preview does.
  */
-export const GAME_FRAME_ALLOW: string = "cross-origin-isolated; fullscreen; gamepad; autoplay";
+export const GAME_FRAME_ALLOW: string = "cross-origin-isolated; fullscreen; gamepad; autoplay; loopback-network; local-network-access";
 
 /** The attributes the viewer gives the game frame. */
 export interface GameFrameAttributes {
