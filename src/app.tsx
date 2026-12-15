@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { DefaultGamePreloader } from './chrome/loading';
 import { ReactRouterNavAdapter } from './routing/adapter';
+import { CodewrxBadge } from './chrome/codewrx-badge';
 import Home from './pages/Home';
 import './app.css'
 
@@ -31,6 +32,7 @@ function App() {
             </Suspense>
           } />
         </Routes>
+        <CodewrxBadge />
       </ReactRouterNavAdapter>
     </BrowserRouter>
   )

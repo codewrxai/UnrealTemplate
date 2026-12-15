@@ -9,6 +9,7 @@ import GameManager from "../globals";
 import { FrameMessageBus, originOfSceneUrl } from "../../messaging/FrameMessageBus";
 import { BridgeMessage, type MessageData } from "../../messaging/protocol";
 import { SCENE_LOAD_MESSAGE, SceneChanger, type SceneLoadRequest } from "./sceneload";
+import { silentFrameWarning } from "./frame";
 
 import "./unreal.css";
 
@@ -45,11 +46,6 @@ const BLANK_SCENE_NAMES: ReadonlySet<string> = new Set(["", "_blank", "blank", "
 
 /** The development query parameter that opens a scene URL directly: `/play?scene=<url>`. */
 const SCENE_QUERY_PARAMETER: string = "scene";
-
-/** The one console warning for a frame with no bridge (D15). */
-const NO_BRIDGE_WARNING: string =
-  "[UnrealTemplate] The game in the frame sent no bridge:ready, so the message bus stays disconnected and the splash was " +
-  "lifted to show the export's own loading. Package the export with the UnrealToolkit plugin to connect it.";
 
 /**
  * Copies a value as plain JSON, so only JSON-safe data crosses the frame boundary.
@@ -118,7 +114,7 @@ function UnrealSceneViewer(props: SceneViewerProps) {
       gameOrigin: originOfSceneUrl(scene.sceneUrl, pageUrl),
       helloData: { gameMode: scene.gameMode, auxiliaryData: scene.auxiliaryData },
       onReadyTimeout: () => {
-        console.warn(NO_BRIDGE_WARNING);
+        console.warn(silentFrameWarning(scene.sceneUrl, pageUrl));
         setSplashVisible(false);
       },
     });

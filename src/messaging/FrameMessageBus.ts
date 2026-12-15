@@ -12,11 +12,20 @@ import type { MessageBus, MessageData, MessageEnvelope, MessageHandler } from ".
  * leaves the bus disconnected and is reported once through {@link FrameMessageBusOptions.onReadyTimeout}, so an export
  * built without the bridge still plays (D15). A late `bridge:ready` still connects.
  *
+ * Load progress that arrives before `bridge:ready` does not count as the bridge answering. An Unreal export's intro shell
+ * posts `OnLoadProgress` to the embedding page before the game's bridge decides whether that page's origin is allowed, so
+ * a game that refuses the origin still sends progress. Such progress only restarts the timer, with the longer
+ * {@link FrameMessageBusOptions.progressSilenceMilliseconds}: when the progress stops and no `bridge:ready` follows, the
+ * frame is reported like a silent one.
+ *
  * This file is identical in UnrealTemplate and UnityTemplate.
  */
 
 /** How long a loaded frame may stay silent before the bus reports that it has no bridge, in milliseconds. */
 export const DEFAULT_READY_TIMEOUT_MILLISECONDS: number = 4000;
+
+/** How long load progress sent before `bridge:ready` may stop before the bus reports that it has no bridge, in milliseconds. */
+export const DEFAULT_PROGRESS_SILENCE_MILLISECONDS: number = 15000;
 
 /** How long {@link FrameMessageBus.Request} waits for a reply when no timeout is given, in milliseconds. */
 export const DEFAULT_REQUEST_TIMEOUT_MILLISECONDS: number = 5000;
@@ -63,6 +72,8 @@ export interface FrameMessageBusOptions {
     helloData?: { [key: string]: MessageData };
     /** How long a loaded frame may stay silent before it is reported as having no bridge. Default 4000 ms. */
     readyTimeoutMilliseconds?: number;
+    /** How long load progress sent before `bridge:ready` may stop before the frame is reported. Default 15000 ms. */
+    progressSilenceMilliseconds?: number;
     /** Called once when a loaded frame stays silent past the ready timeout. The bus stays usable but disconnected. */
     onReadyTimeout?: () => void;
     /** Called each time the game completes the handshake. */
@@ -106,12 +117,19 @@ export class FrameMessageBus implements MessageBus {
     private readonly frame: FrameElement;
     /** The only origin posts go to and messages are accepted from. */
     private readonly gameOrigin: string;
-    /** The window the `message` listener is on. */
-    private readonly hostWindow: HostWindow;
+    /**
+     * The window the `message` listener is on. A true private field, so it is not an own enumerable property: React's
+     * development build walks the props of every component it profiles, and this bus is a prop (`SplashScreen`). Walking
+     * an enumerable `window` reaches `window.top` and the game frame, and when the page is framed by another origin (the
+     * WebContainer preview) reading those throws a SecurityError inside React's commit, which leaves React unable to render.
+     */
+    readonly #hostWindow: HostWindow;
     /** Extra `bridge:hello` fields. */
     private readonly helloData: { [key: string]: MessageData };
     /** Silence allowed after the frame loads, in milliseconds. */
     private readonly readyTimeoutMilliseconds: number;
+    /** Silence allowed after load progress sent before the handshake, in milliseconds. */
+    private readonly progressSilenceMilliseconds: number;
     /** Reports a frame with no bridge. */
     private readonly onReadyTimeout: (() => void) | undefined;
     /** Reports a completed handshake. */
@@ -128,8 +146,10 @@ export class FrameMessageBus implements MessageBus {
     private nextRequestId: number = 1;
     /** True once the game has sent `bridge:ready` and been answered. */
     private connected: boolean = false;
-    /** True once the game has sent any bridge message. */
+    /** True once the game has sent a bridge message other than load progress before the handshake. */
     private heardFromGame: boolean = false;
+    /** True once load progress has arrived before the handshake, so the progress timer is running. */
+    private heardEarlyProgress: boolean = false;
     /** True once the no-bridge report has been made, so it is made only once. */
     private readyTimeoutReported: boolean = false;
     /** The pending no-bridge timer, if the frame has loaded and the game has not spoken. */
@@ -148,13 +168,14 @@ export class FrameMessageBus implements MessageBus {
         }
         this.frame = options.frame;
         this.gameOrigin = options.gameOrigin;
-        this.hostWindow = options.hostWindow ?? (window as unknown as HostWindow);
+        this.#hostWindow = options.hostWindow ?? (window as unknown as HostWindow);
         this.helloData = options.helloData ?? {};
         this.readyTimeoutMilliseconds = options.readyTimeoutMilliseconds ?? DEFAULT_READY_TIMEOUT_MILLISECONDS;
+        this.progressSilenceMilliseconds = options.progressSilenceMilliseconds ?? DEFAULT_PROGRESS_SILENCE_MILLISECONDS;
         this.onReadyTimeout = options.onReadyTimeout;
         this.onConnected = options.onConnected;
         this.messageListener = (event: FrameMessageEvent): void => this.handleWindowMessage(event);
-        this.hostWindow.addEventListener("message", this.messageListener);
+        this.#hostWindow.addEventListener("message", this.messageListener);
     }
 
     /** True while the game has completed the handshake and posts go straight to it. */
@@ -167,9 +188,8 @@ export class FrameMessageBus implements MessageBus {
      * Call it from the iframe's `load` event.
      */
     public NotifyFrameLoaded(): void {
-        if (this.disposed || this.heardFromGame || this.readyTimeoutReported) return;
-        this.clearReadyTimer();
-        this.readyTimer = setTimeout(() => this.reportReadyTimeout(), this.readyTimeoutMilliseconds);
+        if (this.disposed || this.heardFromGame || this.heardEarlyProgress || this.readyTimeoutReported) return;
+        this.startReadyTimer(this.readyTimeoutMilliseconds);
     }
 
     /**
@@ -243,7 +263,7 @@ export class FrameMessageBus implements MessageBus {
         this.disposed = true;
         this.connected = false;
         this.clearReadyTimer();
-        this.hostWindow.removeEventListener("message", this.messageListener);
+        this.#hostWindow.removeEventListener("message", this.messageListener);
         this.handlers.clear();
         this.outboundQueue.length = 0;
         for (const pending of this.pendingRequests.values()) {
@@ -265,8 +285,13 @@ export class FrameMessageBus implements MessageBus {
         if (event.origin !== this.gameOrigin) return;
         if (!isMessageEnvelope(event.data)) return;
         const envelope: MessageEnvelope = event.data;
-        this.heardFromGame = true;
-        this.clearReadyTimer();
+        if (envelope.message === BridgeMessage.LoadProgress && !this.connected && !this.heardFromGame) {
+            this.heardEarlyProgress = true;
+            if (!this.readyTimeoutReported) this.startReadyTimer(this.progressSilenceMilliseconds);
+        } else {
+            this.heardFromGame = true;
+            this.clearReadyTimer();
+        }
         if (envelope.message === BridgeMessage.Ready) {
             this.completeHandshake();
             return;
@@ -360,6 +385,15 @@ export class FrameMessageBus implements MessageBus {
         if (this.disposed || this.heardFromGame || this.readyTimeoutReported) return;
         this.readyTimeoutReported = true;
         this.onReadyTimeout?.();
+    }
+
+    /**
+     * Starts (or restarts) the no-bridge timer.
+     * @param milliseconds How long the frame may stay silent.
+     */
+    private startReadyTimer(milliseconds: number): void {
+        this.clearReadyTimer();
+        this.readyTimer = setTimeout(() => this.reportReadyTimeout(), milliseconds);
     }
 
     /** Cancels the no-bridge timer, if any. */
