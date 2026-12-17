@@ -106,6 +106,9 @@ export default defineConfig(({ mode }) => {
               // Vite's injected preload helper is used by every chunk with dynamic imports: a tiny chunk of its own.
               { name: "preload-helper", test: /preload-helper/ },
               { name: "react", test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+              // The Discord Game Client and supabase-js get their own chunk, loaded with /play, instead of riding in the vendor
+              // chunk every page loads.
+              { name: "game-client", test: /[\\/](@supabase|GameClient|@codewrx[\\/]game-client)[\\/]/ },
               { name: "vendor", test: /node_modules/ },
             ],
           },

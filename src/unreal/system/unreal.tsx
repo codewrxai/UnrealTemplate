@@ -8,6 +8,8 @@ import SplashScreen from "../../chrome/splash";
 import GameManager from "../globals";
 import { FrameMessageBus, originOfSceneUrl } from "../../messaging/FrameMessageBus";
 import { BridgeMessage, type MessageData } from "../../messaging/protocol";
+import { startGameClientBridge } from "../../messaging/GameClientBridge";
+import { gameClient } from "../../config/gameClient";
 import { SCENE_LOAD_MESSAGE, SceneChanger, type SceneLoadRequest } from "./sceneload";
 import { silentFrameWarning } from "./frame";
 
@@ -88,7 +90,8 @@ function resolveScene(props: SceneViewerProps, locationState: NavigationState | 
  * The /play viewer for the Unreal Engine game platform: the game frame, the React splash and the React overlay.
  * It creates the {@link FrameMessageBus} for the frame and the scene URL's origin, exposes it as `GameManager.EventBus`,
  * hands the game its game mode and auxiliary data in `bridge:hello`, lifts the splash on `OnLoadComplete` (or when a
- * silent frame shows it has no bridge, D15) and changes scenes by the D16 rules.
+ * silent frame shows it has no bridge, D15), changes scenes by the D16 rules and answers the game's Discord Game Client calls
+ * (`GameClientBridge.ts`, D53).
  */
 function UnrealSceneViewer(props: SceneViewerProps) {
   const { location } = useUnifiedNavigation();
@@ -144,8 +147,11 @@ function UnrealSceneViewer(props: SceneViewerProps) {
     frameBus.OnMessage(SCENE_LOAD_MESSAGE, handleSceneLoad);
     GameManager.EventBus = frameBus;
     GameManager.SetSceneRequestHandler(changeScene);
+    // The game calls the page's Discord Game Client over the same bus (gameClient:call → gameClient:result).
+    const stopGameClientBridge = startGameClientBridge(frameBus, gameClient);
     setBus(frameBus);
     return () => {
+      stopGameClientBridge();
       GameManager.SetSceneRequestHandler(null);
       GameManager.EventBus = null;
       sceneChanger.dispose();

@@ -43,6 +43,21 @@ export const BridgeMessage = {
     LevelChanged: "bridge:level-changed",
 } as const;
 
+/**
+ * Message names of the Discord Game Client bridge (D53, `GameClientBridge.ts`). Each carries JSON text.
+ */
+export const GameClientMessage = {
+    /** Game to host: run one Discord Game Client call. Text: `{ "callId": number, "part": string, "method": string, "arguments": unknown[] }`. */
+    Call: "gameClient:call",
+    /** Host to game: one call's answer. Text: `{ "callId": number, "result": GameClientResult }`. */
+    Result: "gameClient:result",
+    /** Host to game: a Discord Game Client event. Text: `{ "name": string, "data": unknown }`. */
+    Event: "gameClient:event",
+} as const;
+
+/** A Discord Game Client bridge message name. */
+export type GameClientMessageName = (typeof GameClientMessage)[keyof typeof GameClientMessage];
+
 /** Handler for one named message. */
 export type MessageHandler<TData extends MessageData = MessageData> = (data: TData, envelope: MessageEnvelope) => void;
 
