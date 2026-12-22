@@ -47,6 +47,9 @@ delegates). One subsection per system._
   console warning and leaves the bus disconnected; a late `bridge:ready` still connects.
 - **Boundaries:** the game side is the UnrealToolkit plugin in the export (or the mock game). Per-frame HUD values never
   cross the bridge; the in-game HUD is the game's own UMG.
+- **Multiplayer:** multiplayer is the engine's own networking (Unreal's); there is no `server/` folder or game
+  server script, and player services (sign-in, saves, leaderboards, the shop, the room hand-over) reach the game
+  through the Discord Game Client over the bridge.
 
 ### Scenes (D16)
 
@@ -89,6 +92,10 @@ relitigate settled choices. Append new entries; supersede rather than delete._
   the same export stay in the frame when the bridge is connected (D16).
 - **Hosted HMR (2026-12-09):** the `wss`/443 HMR client setting applies only on a hosted preview (`REPL_ID`, or
   `VITE_HOSTED_PREVIEW=on`); locally it only produced websocket errors in the console.
+- **Platform networking (2026-12-20, owner):** the dead `build:server` / `game-server` scripts and the unused
+  `@codewrx/discord-game-server` were removed; multiplayer is the engine's own (plan `starter-game-server-setup`
+  D5). The toolkit's game server and its Fusion-style networked sample belong to the BabylonJS, three.js and
+  Phaser starters.
 
 ## Dependencies  _(current-state — replace/merge)_
 _Runtime and build dependencies with versions, and why each is here. Nothing new

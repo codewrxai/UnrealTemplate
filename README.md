@@ -92,6 +92,16 @@ const reply = await GameManager.EventBus.Request("demo:ping");
 The overlay (`src/chrome/overlay.tsx`) shows both directions: **Ping** sends the `demo:ping` request and shows the answer,
 and the **Menu** posts `bridge:pointer-lock` `{ wanted: false }` while it is open, so the game releases the mouse.
 
+## Multiplayer
+
+Multiplayer in this template is Unreal's own networking (replication, its online subsystems, or any plugin the Unreal
+project builds in). This template has no `server/` folder and no `npm run game-server`: the toolkit's networked game
+server, with its Fusion-style `NetworkRunner` sample, belongs to the BabylonJS (AppTemplate), three.js (ThreeTemplate)
+and Phaser (PhaserTemplate) starters. Player services — sign-in, saves, leaderboards, the shop and the room hand-over —
+still come from the Discord Game Client (`src/config/gameClient.ts`), which the game reaches through the bridge. A
+project made from this template before 2026-12-20 may still list `build:server` and `game-server` scripts and
+`@codewrx/discord-game-server`: delete them; never recreate a `server/` folder.
+
 ## Layout
 
 | Path | What it is |
