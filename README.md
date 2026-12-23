@@ -9,16 +9,55 @@ Unity WebGL).
 
 ```bash
 npm install
-npm run dev            # http://localhost:5173 — Home lists the mock game's three scenes
+npm run dev            # http://localhost:5173 — PLAY opens the starter scene
 npm run build          # type-check and build into dist/
 npm run lint
 ```
 
-With no export configured, Home's scene buttons open the **mock game** (`dev/mock-game/`, served at `/mock-game/`): a
-plain page that plays the game side of the bridge with no engine, so the template runs and can be tested anywhere.
-`/play?scene=/mock-game/index.html?nobridge=1` plays it as an export built without the bridge.
+A **mock game** (`dev/mock-game/`, served at `/mock-game/`) is there for testing: a plain page that plays the game side of
+the bridge with no engine.
+`/play?scene=/mock-game/index.html` opens it, and adding `?nobridge=1` plays it as an export built without the bridge.
+
+## The starter scene
+
+Home's **PLAY** button opens the starter scene in `public/samples/under-construction/`: an Unreal Engine 5.9 web export (WebGPU) with one level, `/Game/UnderConstruction`. It holds two sets of textures, one for computers (BC) and one for phones and tablets (ASTC); each player downloads only their own. Phones need a current Chrome (Android) or iOS 26 or later. To use an export of your own there, keep its page named `index.html`.
+
+To load it from somewhere else, such as an S3 bucket, copy that folder there and set its address in `.env` (see
+`.env.example`), then restart the dev server or build again:
+
+```bash
+VITE_UNDER_CONSTRUCTION_URL=https://your-bucket.example.com/under-construction/
+```
+
+The export's host must then send the headers in [What the hosts must send](#what-the-hosts-must-send-engineplatformswasmdocsdeploymd-1),
+and `Content-Encoding: gzip` for the one file with `.gz.` in its name (the engine, packed because it is over the file size
+limit of Git hosts). An S3 bucket cannot send all of these headers by itself: put CloudFront in front of it with a response
+headers policy that adds them, and set the `Content-Encoding` of the `.gz.` file when you upload it.
+
+#### The allowed list: which sites may talk to the scene
+
+The scene answers only pages on its **allowed list**, plus the site it is served from. From this app's own folder it always
+works, so you need the list only when the scene is on another host, such as S3. The list is not in this app: it is in the
+Unreal project, in `Config/DefaultGame.ini` (in the editor: **Project Settings > Plugins > Web Message Bus > Allowed Origins**):
+
+```ini
+[/Script/UnrealToolkit.WebMessageBusSettings]
++AllowedOrigins="http://localhost:5173"
++AllowedOrigins="https://your-site.example.com"
+```
+
+Write each site as `https://name`, in quotes, with no path after it. Then package the project again and upload the new copy. If
+your site is missing from the list, the scene still shows, but after a wait of about 20 seconds, and the overlay's buttons do
+nothing.
+
+To start your own game instead, change the `navigate('/play', …)` call in `src/pages/Home.tsx`.
 
 ## Play an Unreal export
+
+**Computers only, or phones too?** A plain package has desktop textures, and most phones refuse it. That is fine for a game
+made for computers. For phones and tablets, add the phone textures: `codewrx unreal package --mobile` in a codewrx Unreal
+project, or the engine's own guide in any other (`Engine/Platforms/Wasm/Skills/web-texture-sets/SKILL.md`). It takes longer to
+package and needs more space on your host; players download no more than before.
 
 1. Package the project for the Wasm platform (`RunUAT.sh BuildCookRun -project=<uproject> -platform=Wasm …`, see the
    engine's `Engine/Platforms/Wasm/Docs/GettingStarted.md`). Add the UnrealToolkit plugin
@@ -47,9 +86,11 @@ an iframe, **both** pages must be isolated:
 
 | Where | Header or attribute |
 |---|---|
-| This app (`vite.config.ts`, dev and preview; your host in production) | `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: credentialless` (or `require-corp`) |
+| This app (`vite.config.ts`, dev and preview; your host in production) | `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp` (not `credentialless`: Safari and every iPhone ignore it, and the game cannot start) |
 | The frame (`src/unreal/system/viewer.tsx`) | `allow="cross-origin-isolated; fullscreen; gamepad; autoplay"` |
 | The export's host, every file | `Cross-Origin-Resource-Policy: cross-origin`, plus COOP / COEP on `index.html` and `sw.js`; byte ranges answered 206; no on-the-fly compression of containers, wasm or scripts; `Content-Type: application/wasm` for `.wasm`; `Cache-Control: no-cache`. On another origin than the page, also `Access-Control-Allow-Origin` and `Access-Control-Expose-Headers: Content-Range` |
+
+With `require-corp`, a picture or script you load from another site needs that site to allow it (`Cross-Origin-Resource-Policy: cross-origin`, or CORS and a `crossorigin` attribute).
 
 Without `Cross-Origin-Resource-Policy: cross-origin` the browser blocks the frame with no message. `serve.py` sends all
 of it; the engine ships ready rules for nginx, Apache, IIS, Netlify and Cloudflare in
@@ -58,7 +99,8 @@ of it; the engine ships ready rules for nginx, Apache, IIS, Netlify and Cloudfla
 ## Scenes
 
 `src/config/scenes.ts` is the one place scenes are listed. A scene URL is the export's `index.html` plus its start level,
-`…/index.html?args=/Game/<level>`; Home shows one button per scene and the overlay menu lists them too.
+`…/index.html?args=/Game/<level>`; Home opens the first one. To offer the
+others, call `GameManager.RequestScene(sceneUrlOf(entry))` from a menu of your own.
 
 Changing scene (`src/unreal/system/sceneload.ts`):
 
@@ -89,8 +131,10 @@ const reply = await GameManager.EventBus.Request("demo:ping");
   splash lifts (the export's own loading screen then shows), the bus stays disconnected and one console warning says so.
 - Per-frame HUD values never cross the bridge: the in-game HUD is the game's own UMG; React draws menus and overlays.
 
-The overlay (`src/chrome/overlay.tsx`) shows both directions: **Ping** sends the `demo:ping` request and shows the answer,
-and the **Menu** posts `bridge:pointer-lock` `{ wanted: false }` while it is open, so the game releases the mouse.
+The overlay (`src/chrome/overlay.tsx`) shows both directions: **Pause** posts `game:pause` `{ paused }`
+(subscribe to it in your game and call **Set Game Paused**; the starter scene does), and **Ping** sends the `demo:ping` request and shows the answer.
+A menu of your own should post `bridge:pointer-lock` `{ wanted: false }` while it is open, so the game releases the mouse, and
+`{ wanted: true }` when it closes.
 
 ## Multiplayer
 
@@ -113,7 +157,8 @@ project made from this template before 2026-12-20 may still list `build:server` 
 | `src/unreal/globals.ts` | Engine-free `GameManager` |
 | `src/unreal/mount.tsx` | SSR-safe mount for other hosts |
 | `src/messaging/` | The bridge contract and the frame bus |
-| `src/config/scenes.ts` | The scene list |
+| `src/config/scenes.ts`, `underConstruction.ts` | The scene list, and where the starter scene loads from |
+| `public/samples/under-construction/` | The starter scene |
 | `src/chrome/` | Splash, preloader, overlay |
 | `dev/mock-game/`, `vite-mock-game.ts` | The mock game and its dev server plugin |
 

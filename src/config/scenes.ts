@@ -1,20 +1,21 @@
 import { LEVEL_QUERY_PARAMETER, withLevel } from "../unreal/system/sceneload.ts";
+import { underConstructionUrl } from "./underConstruction.ts";
 
 /**
- * The one place scenes are listed. Home shows one button per scene, and the overlay menu lists them too.
+ * The one place scenes are listed. Home opens the first one; `GameManager.RequestScene(sceneUrlOf(entry))` opens another.
  *
  * A scene URL is an Unreal Engine WASM export's `index.html` plus its start level: `<base>?args=/Game/<level>`.
- * - With no settings, the base is the dev mock game (`/mock-game/index.html`, served by `vite-mock-game.ts`) and the list
- *   is its three mock scenes, so the template runs with no Unreal export.
+ * - With no settings, the list is the Under Construction starter scene in `public/samples/under-construction/`
+ *   (`underConstruction.ts` says where it loads from).
  * - `VITE_SCENE_BASE_URL` points at a served export, for example `http://localhost:8974/index.html`.
  * - `VITE_SCENE_LIST` names its levels: `Name|/Game/Path,Name|/Game/Path`. `.env.firstperson` sets both for an export made
  *   from Unreal's First Person template (`npx vite --mode firstperson`); `.env.testproject` lists the three test levels of
  *   the UnrealToolkit test project's export (`UnrealToolkit/Tools/serve-export.sh`, port 8900; `npx vite --mode testproject`).
  */
 
-/** One scene button. */
+/** One scene. */
 export interface SceneEntry {
-    /** The button label, for example `"Horror"`. */
+    /** The scene's display name, for example `"Horror"`. */
     name: string;
     /** The start level, for example `"/Game/Variant_Horror/Lvl_Horror"`. */
     level: string;
@@ -23,15 +24,11 @@ export interface SceneEntry {
 /** The query parameter that names the start level in a scene URL. */
 export const SCENE_LEVEL_PARAMETER: string = LEVEL_QUERY_PARAMETER;
 
-/** The dev mock game's page, relative to the app root. */
-const MOCK_GAME_PAGE: string = "mock-game/index.html";
+/** The starter export's page, in the starter scene's folder. */
+const STARTER_EXPORT_PAGE: string = "index.html";
 
-/** The mock game's three scenes (see `dev/mock-game/mock-game.js`). */
-const MOCK_SCENES: SceneEntry[] = [
-    { name: "Courtyard", level: "/Game/Mock/Lvl_Courtyard" },
-    { name: "Cavern", level: "/Game/Mock/Lvl_Cavern" },
-    { name: "Skyline", level: "/Game/Mock/Lvl_Skyline" },
-];
+/** The starter export's levels. */
+const STARTER_SCENES: SceneEntry[] = [{ name: "Under Construction", level: "/Game/UnderConstruction" }];
 
 /** Separates entries in `VITE_SCENE_LIST`. */
 const SCENE_LIST_ENTRY_SEPARATOR: string = ",";
@@ -54,22 +51,21 @@ function parseSceneList(sceneList: string): SceneEntry[] {
     return entries;
 }
 
-/** The configured export page, or "" for the mock game. */
+/** Your export's page from `VITE_SCENE_BASE_URL`, or "" while the starter scene stands in. */
 const configuredBaseUrl: string = (import.meta.env.VITE_SCENE_BASE_URL ?? "").trim();
 
-/** True when the scene buttons open the dev mock game instead of a real export. */
-export const USES_MOCK_GAME: boolean = configuredBaseUrl === "";
+/** True while no export is configured, so the starter scene is the one that plays. */
+const USES_STARTER_SCENE: boolean = configuredBaseUrl === "";
 
 /** The listed scenes. */
-export const SCENES: SceneEntry[] = USES_MOCK_GAME ? MOCK_SCENES : parseSceneList(import.meta.env.VITE_SCENE_LIST ?? "");
+export const SCENES: SceneEntry[] = USES_STARTER_SCENE ? STARTER_SCENES : parseSceneList(import.meta.env.VITE_SCENE_LIST ?? "");
 
 /**
  * The export page every listed scene starts from, absolute.
- * @returns The configured `VITE_SCENE_BASE_URL`, or the mock game's page under the app root.
+ * @returns The configured `VITE_SCENE_BASE_URL`, or the starter export's page.
  */
 export function sceneBaseUrl(): string {
-    if (!USES_MOCK_GAME) return configuredBaseUrl;
-    return new URL(MOCK_GAME_PAGE, new URL(import.meta.env.BASE_URL, window.location.href)).href;
+    return USES_STARTER_SCENE ? underConstructionUrl(STARTER_EXPORT_PAGE) : configuredBaseUrl;
 }
 
 /**

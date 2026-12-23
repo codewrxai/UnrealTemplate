@@ -62,7 +62,7 @@ export function mockGamePlugin(options: MockGamePluginOptions): Plugin {
                 response.setHeader("Content-Type", MOCK_GAME_FILES[fileName]);
                 response.setHeader("Cache-Control", "no-cache");
                 // The host page is cross-origin isolated, so its frames must be too.
-                response.setHeader("Cross-Origin-Embedder-Policy", "credentialless");
+                response.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
                 response.setHeader("Cross-Origin-Opener-Policy", "same-origin");
                 response.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
                 response.end(readFileSync(join(MOCK_GAME_FOLDER, fileName)));

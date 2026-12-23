@@ -124,7 +124,7 @@ export default defineConfig(({ mode }) => {
     assetsInclude: ["**/*.wasm"],  
     server: {
       headers: {
-        "Cross-Origin-Embedder-Policy": "credentialless",
+        "Cross-Origin-Embedder-Policy": "require-corp",
         "Cross-Origin-Opener-Policy": "same-origin",
       },
       fs: {
@@ -160,17 +160,19 @@ export default defineConfig(({ mode }) => {
       lowercaseOutputGuardPlugin(),
       engineFreeGuardPlugin(),
       {
+        // Unreal's web export needs a cross-origin isolated page. The value is require-corp and not credentialless, which
+        // Safari and every iPhone and iPad browser ignore: there the page would not be isolated and no export could start.
         name: "configure-response-headers",
         configureServer: (server) => {
           server.middlewares.use((_request, response, next) => {
-            response.setHeader("Cross-Origin-Embedder-Policy", "credentialless");
+            response.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
             response.setHeader("Cross-Origin-Opener-Policy", "same-origin");
             next();
           });
         },
         configurePreviewServer: (server) => {
           server.middlewares.use((_request, response, next) => {
-            response.setHeader("Cross-Origin-Embedder-Policy", "credentialless");
+            response.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
             response.setHeader("Cross-Origin-Opener-Policy", "same-origin");
             next();
           });

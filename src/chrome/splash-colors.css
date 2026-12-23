@@ -1,0 +1,21 @@
+/*
+ * The loading screens' background: the one part of their look that differs per platform, chosen to suit the platform's
+ * logo. The preloader, the splash and the blank /play page before React starts all use it.
+ */
+:root {
+  --splash-background: #0B0B0D; /* near-black, the edge of the glow and the color behind the game */
+  --splash-glow: radial-gradient(circle at 50% 50%, #5B1A8A, #0B0B0D 68%); /* violet light behind the logo */
+}
+
+.splash {
+  background-image: var(--splash-glow);
+}
+
+/* The blank /play page: one glow for the whole window, so nothing changes when the preloader takes over. */
+html.play-route:has(#root:empty) {
+  background: var(--splash-glow) fixed var(--splash-background);
+}
+
+html.play-route:has(#root:empty) body {
+  background: none;
+}
